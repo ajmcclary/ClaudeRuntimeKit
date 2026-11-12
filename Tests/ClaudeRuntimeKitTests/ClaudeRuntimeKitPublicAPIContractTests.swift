@@ -212,6 +212,27 @@ final class ClaudeRuntimeKitPublicAPIContractTests: XCTestCase {
 		XCTAssertEqual(inner?["model"] as? String, "opus")
 	}
 
+	/// Common secret-bearing names whose token/secret marker is a suffix, and
+	/// cookie/passphrase/credential carriers, are sensitive; usage counters
+	/// such as `input_tokens` are not.
+	func testCredentialRedactionCoversSuffixedSecretNamesButNotUsageCounters() {
+		for key in ["GITHUB_TOKEN", "GH_TOKEN", "HF_TOKEN", "NPM_TOKEN", "SLACK_BOT_TOKEN",
+					"WEBHOOK_SECRET", "set-cookie", "Cookie", "passphrase", "ssh_passphrase",
+					"AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "GOOGLE_API_KEY",
+					"ANTHROPIC_CUSTOM_HEADERS", "client_credentials", "x-api-key"] {
+			XCTAssertTrue(ClaudeCredentialRedactor.isSensitiveKey(key), key)
+		}
+		for key in ["tokens", "input_tokens", "output_tokens", "cache_read_input_tokens",
+					"max_tokens", "token_count", "author", "model", "secretary_note"] {
+			XCTAssertFalse(ClaudeCredentialRedactor.isSensitiveKey(key), key)
+		}
+		let redacted = ClaudeCredentialRedactor.redact(
+			["env": ["GITHUB_TOKEN": "ghp_x", "PATH": "/bin"], "usage": ["input_tokens": 3]]) as? [String: Any]
+		XCTAssertEqual((redacted?["env"] as? [String: Any])?["GITHUB_TOKEN"] as? String, "<redacted>")
+		XCTAssertEqual((redacted?["env"] as? [String: Any])?["PATH"] as? String, "/bin")
+		XCTAssertEqual((redacted?["usage"] as? [String: Any])?["input_tokens"] as? Int, 3)
+	}
+
 	/// The normalized lane exposes `ClaudeJSONValue`, never `[String: Any]`
 	/// (the Slice-2 ratchet that `verify-claude-runtime-boundary.py` R10 also
 	/// gates from the outside).

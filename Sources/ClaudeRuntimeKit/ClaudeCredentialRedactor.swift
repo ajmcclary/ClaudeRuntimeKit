@@ -25,13 +25,22 @@ public enum ClaudeCredentialRedactor {
 	private static let sensitiveSubstrings: [String] = [
 		"apikey", "accesstoken", "refreshtoken", "idtoken", "sessiontoken",
 		"authtoken", "bearertoken", "clientsecret", "secretkey", "privatekey",
-		"accesskey", "password", "authorization",
+		"accesskey", "password", "authorization", "passphrase", "cookie",
+		"customheaders",
+	]
+
+	/// Markers matched as SUFFIXES of the normalized key, so `GITHUB_TOKEN`,
+	/// `SLACK_BOT_TOKEN`, `WEBHOOK_SECRET` and `client_credentials` redact while
+	/// usage counters (`input_tokens`, `token_count`) do not.
+	private static let sensitiveSuffixes: [String] = [
+		"token", "secret", "credential", "credentials",
 	]
 
 	public static func isSensitiveKey(_ key: String) -> Bool {
 		let normalized = normalize(key)
 		guard !normalized.isEmpty else { return false }
 		if sensitiveExact.contains(normalized) { return true }
+		if sensitiveSuffixes.contains(where: { normalized.hasSuffix($0) }) { return true }
 		return sensitiveSubstrings.contains { normalized.contains($0) }
 	}
 
