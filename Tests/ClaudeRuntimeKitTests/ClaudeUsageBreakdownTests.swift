@@ -50,4 +50,44 @@ final class ClaudeUsageBreakdownTests: XCTestCase {
 		)
 		XCTAssertEqual(breakdown.contextUsedTokens, 100)
 	}
+
+	func testHugeWireCountsAreBoundedInsteadOfOverflowing() {
+		let breakdown = ClaudeUsageBreakdown(
+			inputTokens: Int.max, outputTokens: Int.max,
+			cacheCreationInputTokens: Int.max, cacheReadInputTokens: 1
+		)
+		let bound = ClaudeUsageBreakdown.maxTokenCount
+		XCTAssertEqual(breakdown.inputTokens, bound)
+		XCTAssertEqual(breakdown.contextUsedTokens, bound * 2 + 1)
+		let sum = breakdown.adding(breakdown)
+		XCTAssertEqual(sum.inputTokens, bound)
+		XCTAssertEqual(sum.outputTokens, bound)
+		XCTAssertEqual(sum.cacheReadInputTokens, 2)
+	}
+
+	func testLedgerAccumulatesHugeCountsWithoutOverflowing() {
+		var ledger = ClaudeUsageLedger()
+		let huge = ClaudeUsageBreakdown(
+			inputTokens: Int.max, outputTokens: Int.max,
+			cacheCreationInputTokens: Int.max, cacheReadInputTokens: Int.max
+		)
+		for ordinal in 1...3 {
+			ledger.ingest(
+				identity: ClaudeUsageIdentity(sessionID: "s", messageID: nil, phase: .turnAggregate, ordinal: ordinal),
+				scope: .topLevel,
+				breakdown: huge
+			)
+		}
+		XCTAssertEqual(ledger.turnTotal.inputTokens, ClaudeUsageBreakdown.maxTokenCount)
+	}
+
+	func testBoundedTokenCountRejectsValuesOutsideTheSemanticDomain() {
+		XCTAssertEqual(ClaudeUsageBreakdown.boundedTokenCount(0), 0)
+		XCTAssertEqual(ClaudeUsageBreakdown.boundedTokenCount(ClaudeUsageBreakdown.maxTokenCount),
+					   ClaudeUsageBreakdown.maxTokenCount)
+		XCTAssertNil(ClaudeUsageBreakdown.boundedTokenCount(ClaudeUsageBreakdown.maxTokenCount + 1))
+		XCTAssertNil(ClaudeUsageBreakdown.boundedTokenCount(Int.max))
+		XCTAssertNil(ClaudeUsageBreakdown.boundedTokenCount(nil))
+		XCTAssertEqual(ClaudeUsageBreakdown.boundedTokenCount(-5), -5, "negatives keep their existing clamp-to-zero handling")
+	}
 }
