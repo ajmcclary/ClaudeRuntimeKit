@@ -100,4 +100,43 @@ final class ClaudeRuntimeDiagnosticTests: XCTestCase {
 		// Counts are complete even for fingerprints beyond the sample cap.
 		XCTAssertEqual(accumulator.count(for: c.fingerprint), 1)
 	}
+
+	func testWireControlledTypeStringsAreTruncatedInFingerprintAndSummary() {
+		let longType = String(repeating: "t", count: 10_000)
+		let unknown = ClaudeRuntimeDiagnostic.unknownEvent(from: envelope(#"{"type":"\#(longType)","subtype":"\#(longType)"}"#))
+		XCTAssertLessThan(unknown.fingerprint.utf8.count, 400)
+		XCTAssertLessThan(unknown.summary.utf8.count, 400)
+		let malformed = ClaudeRuntimeDiagnostic.malformedKnownEvent(
+			from: envelope(#"{"type":"stream_event"}"#), detail: "unknown stream_event type=\(longType)")
+		XCTAssertLessThan(malformed.fingerprint.utf8.count, 400)
+		XCTAssertLessThan(malformed.summary.utf8.count, 400)
+		// Short identities are untouched.
+		XCTAssertEqual(ClaudeRuntimeDiagnostic.unknownEvent(from: envelope(#"{"type":"mystery","subtype":"x"}"#)).fingerprint,
+					   "unknownEvent|type=mystery|subtype=x")
+	}
+
+	func testAccumulatorBoundsDistinctFingerprintsAndKeepsTotalsComplete() {
+		var accumulator = ClaudeRuntimeDiagnosticAccumulator(maxSamples: 4)
+		for index in 0..<10_000 {
+			accumulator.record(.unknownEvent(from: envelope(#"{"type":"id-\#(index)"}"#)))
+		}
+		XCTAssertEqual(accumulator.totalCount, 10_000)
+		XCTAssertLessThanOrEqual(accumulator.countsByFingerprint.count, ClaudeRuntimeDiagnosticAccumulator.defaultMaxFingerprints + 1)
+		XCTAssertEqual(accumulator.countsByFingerprint.values.reduce(0, +), 10_000)
+		XCTAssertEqual(accumulator.count(for: ClaudeRuntimeDiagnosticAccumulator.overflowFingerprint),
+					   10_000 - ClaudeRuntimeDiagnosticAccumulator.defaultMaxFingerprints)
+		XCTAssertEqual(accumulator.samples.count, 4)
+	}
+
+	func testAccumulatorDoesNotRetainOversizedSamplePayloads() {
+		var accumulator = ClaudeRuntimeDiagnosticAccumulator(maxSamples: 4)
+		let big = String(repeating: "x", count: 200_000)
+		let diagnostic = ClaudeRuntimeDiagnostic.unknownEvent(from: envelope(#"{"type":"big","blob":"\#(big)"}"#))
+		XCTAssertNotNil(diagnostic.redactedPayload)
+		accumulator.record(diagnostic)
+		XCTAssertNil(accumulator.samples.first?.redactedPayload)
+		XCTAssertEqual(accumulator.samples.first?.rawByteCount, diagnostic.rawByteCount)
+		accumulator.record(.unknownEvent(from: envelope(#"{"type":"small","k":1}"#)))
+		XCTAssertNotNil(accumulator.samples.last?.redactedPayload)
+	}
 }
