@@ -115,6 +115,20 @@ final class ClaudeRuntimeDiagnosticTests: XCTestCase {
 					   "unknownEvent|type=mystery|subtype=x")
 	}
 
+	func testEmbeddedStringBoundIsInUTF8BytesNotGraphemes() {
+		// One grapheme carrying 100,000 combining marks: a Character count sees 1.
+		let oneGrapheme = "a" + String(repeating: "\u{301}", count: 100_000)
+		let diagnostic = ClaudeRuntimeDiagnostic.unknownEvent(from: envelope(#"{"type":"\#(oneGrapheme)"}"#))
+		XCTAssertLessThan(diagnostic.fingerprint.utf8.count, 400)
+		XCTAssertLessThan(diagnostic.summary.utf8.count, 400)
+		// A multi-byte prefix is cut on a scalar boundary, never mid-sequence.
+		let wide = String(repeating: "é", count: 1_000)
+		let bounded = ClaudeRuntimeDiagnostic.bounded(wide)
+		XCTAssertLessThanOrEqual(bounded.utf8.count, ClaudeRuntimeDiagnostic.maxEmbeddedStringLength + "…".utf8.count)
+		XCTAssertTrue(bounded.hasPrefix("éé")); XCTAssertTrue(bounded.hasSuffix("…"))
+		XCTAssertEqual(ClaudeRuntimeDiagnostic.bounded("short"), "short")
+	}
+
 	func testAccumulatorBoundsDistinctFingerprintsAndKeepsTotalsComplete() {
 		var accumulator = ClaudeRuntimeDiagnosticAccumulator(maxSamples: 4)
 		for index in 0..<10_000 {

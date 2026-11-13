@@ -50,12 +50,23 @@ public struct ClaudeRuntimeDiagnostic: Sendable {
 
 	// MARK: - Factories
 
-	/// Longest wire-controlled string embedded in a fingerprint or summary. The
-	/// type, subtype and detail come from the CLI and can be arbitrarily long.
+	/// Longest wire-controlled string embedded in a fingerprint or summary, in
+	/// UTF-8 bytes. The type, subtype and detail come from the CLI and can be
+	/// arbitrarily long; a byte bound (not a Character count, which one grapheme
+	/// with many combining marks defeats) is what bounds the counts map's memory.
 	public static let maxEmbeddedStringLength = 128
 
 	static func bounded(_ value: String) -> String {
-		value.count <= maxEmbeddedStringLength ? value : String(value.prefix(maxEmbeddedStringLength)) + "…"
+		guard value.utf8.count > maxEmbeddedStringLength else { return value }
+		var kept = String.UnicodeScalarView()
+		var bytes = 0
+		for scalar in value.unicodeScalars {
+			let width = String(scalar).utf8.count
+			guard bytes + width <= maxEmbeddedStringLength else { break }
+			kept.append(scalar)
+			bytes += width
+		}
+		return String(kept) + "…"
 	}
 
 	public static func unknownEvent(from envelope: ClaudeEventEnvelope) -> ClaudeRuntimeDiagnostic {
