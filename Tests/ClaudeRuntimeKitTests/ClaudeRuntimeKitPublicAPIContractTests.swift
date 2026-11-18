@@ -52,7 +52,7 @@ final class ClaudeRuntimeKitPublicAPIContractTests: XCTestCase {
 
 	private typealias WireFamily = (
 		ClaudeEventEnvelope, ClaudeJSONValue, ClaudeRuntimeEvent,
-		ClaudePartialToolInputAssembler, ClaudeCredentialRedactor,
+		ClaudePartialToolInputAssembler, ClaudeCredentialRedactor, ClaudeAbortArtifactFilter,
 		ClaudeRuntimeDiagnostic, ClaudeRuntimeDiagnosticAccumulator)
 
 	private typealias LifecycleFamily = (

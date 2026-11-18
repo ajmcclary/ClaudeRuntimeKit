@@ -34,6 +34,9 @@ host hands it and returns values that the host acts on.
   failure, …). Fields the vocabulary does not model are kept as closed JSON values.
 - `ClaudePartialToolInputAssembler` — joins streamed `input_json_delta` fragments per
   message and block, then parses each block once at block stop.
+- `ClaudeAbortArtifactFilter` — recognizes CLI error text that is an artifact of an aborted
+  or interrupted turn (truncated-stream parse noise, `AbortError`, non-fatal lock contention,
+  internal diagnostics) so a host can keep it out of the transcript.
 - `ClaudeCredentialRedactor`, `ClaudeRuntimeDiagnostic`,
   `ClaudeRuntimeDiagnosticAccumulator` — key-based structural redaction and bounded,
   fingerprinted diagnostics for lines the normalized lane could not consume.
@@ -72,9 +75,9 @@ host hands it and returns values that the host acts on.
 
 ```swift
 dependencies: [
-    // 0.1.0-beta.4 is a prerelease identifier — SwiftPM only resolves
+    // 0.1.0-beta.5 is a prerelease identifier — SwiftPM only resolves
     // prerelease tags when the lower bound itself names one.
-    .package(url: "https://github.com/ajmcclary/ClaudeRuntimeKit.git", .upToNextMinor(from: "0.1.0-beta.4"))
+    .package(url: "https://github.com/ajmcclary/ClaudeRuntimeKit.git", .upToNextMinor(from: "0.1.0-beta.5"))
 ]
 ```
 
