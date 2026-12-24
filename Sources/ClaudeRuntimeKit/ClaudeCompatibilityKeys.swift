@@ -168,6 +168,12 @@ public struct ClaudeBehaviorKeyInput: Hashable, Sendable {
 	}
 }
 
+/// How a host launches the CLI, described by the settings that certification depends on.
+///
+/// The host classifies its own launch and fills in every field; there are no defaults. The
+/// fields are categories, so paths, model names, session identifiers and credentials never
+/// enter the key. Changing any field produces a different ``ClaudeLaunchProfileKey``, which
+/// needs its own certification even when the binary is unchanged.
 public struct ClaudeLaunchProfileKeyInput: Hashable, Sendable {
 	public let commandNameClass: ClaudeCommandNameClass
 	public let resumeRequested: Bool
@@ -264,8 +270,14 @@ public struct ClaudeBehaviorKey: Hashable, Sendable {
 	public init(digest: ClaudeSHA256) { self.digest = digest }
 }
 
+/// Identifies a way of launching the CLI, for exact comparison with a manifest.
+///
+/// The digest shows whether two profiles are equal, not how they differ. To explain a
+/// mismatch, keep the ``ClaudeLaunchProfileKeyInput`` the key was made from.
 public struct ClaudeLaunchProfileKey: Hashable, Sendable {
+	/// The SHA-256 of the input's canonical bytes.
 	public let digest: ClaudeSHA256
+	/// Computes the key for a launch the host is about to make.
 	public init(input: ClaudeLaunchProfileKeyInput) {
 		self.digest = ClaudeSHA256(ClaudeCanonicalDigest.sha256Hex(input.canonicalBytes))!
 	}
