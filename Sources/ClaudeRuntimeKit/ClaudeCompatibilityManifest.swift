@@ -161,7 +161,8 @@ public struct ClaudeManifestFamily: Hashable, Sendable {
 	public let classification: ClaudeFamilyClassification
 	/// What was certified for the family.
 	public let capabilities: ClaudeFamilyCapabilities
-	/// User-facing limitation text. May be empty for any classification.
+	/// User-facing limitation text. The decoder requires at least one entry for a
+	/// ``ClaudeFamilyClassification/limited`` family. Otherwise it may be empty.
 	public let limitations: [String]
 	/// Free-form evidence references. They do not affect admission.
 	public let evidence: [String]
@@ -269,7 +270,8 @@ public enum ClaudeManifestDecodingError: Error, Equatable {
 	case malformedVersion(String)
 	/// A version range had `min` greater than `max`.
 	case invertedVersionRange
-	/// An array that must have content was empty (`families`, `certifiedIdentities`).
+	/// An array that must have content was empty (`families`, `certifiedIdentities`, or the
+	/// `limitations` of a limited family).
 	case emptyArray(field: String)
 	/// A string that must have content was empty (`limitations` and `evidence` items,
 	/// interrupt `evidence`, a known-bad `reason`).

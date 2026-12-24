@@ -211,7 +211,8 @@ public enum ClaudeAdmissionDecision: Hashable, Sendable {
 	/// Proceed, offering only `offered`, and tell the user about `limitations`. Returned from
 	/// ``ClaudeAdmissionEnforcementStage/enforceLimited`` upward for a limited family.
 	///
-	/// Do not assume `limitations` is nonempty. Fall back to text based on `reason`.
+	/// A decoded manifest always supplies at least one limitation. The list can be empty only
+	/// for a manifest constructed in code.
 	case admitLimited(reason: ClaudeLimitedAdmissionReason,
 					  offered: ClaudeOfferedCapabilities, limitations: [String])
 	/// Do not run this runtime embedded in the host.
