@@ -274,6 +274,10 @@ public extension ClaudeCompatibilityManifest {
 		let classification: ClaudeFamilyClassification = try Decode.enumValue(object, "classification")
 		let capabilities = try decodeCapabilities(Decode.object(object, "capabilities"))
 		let limitations = try Decode.nonEmptyStringArray(object, "limitations")
+		// A limited admission must always give the user a reason.
+		guard classification != .limited || !limitations.isEmpty else {
+			throw ClaudeManifestDecodingError.emptyArray(field: "limitations")
+		}
 		let evidence = try Decode.nonEmptyStringArray(object, "evidence")
 
 		return ClaudeManifestFamily(

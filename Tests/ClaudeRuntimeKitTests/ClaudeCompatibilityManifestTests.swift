@@ -349,6 +349,30 @@ final class ClaudeCompatibilityManifestTests: XCTestCase {
 		}
 	}
 
+	/// A limited admission shows the family's limitations to the user, so a limited family
+	/// must state at least one. The other classifications may leave the list empty.
+	func testRejectsLimitedFamilyWithoutLimitations() throws {
+		func manifest(_ classification: String, limitations: String) -> String {
+			Self.validManifestJSON
+				.replacingOccurrences(of: "\"classification\": \"supported\"",
+									  with: "\"classification\": \"\(classification)\"")
+				.replacingOccurrences(
+					of: "\"limitations\": [\"resume uncertified under the exact profile\"]",
+					with: "\"limitations\": \(limitations)")
+		}
+		XCTAssertThrowsError(try decode(manifest("limited", limitations: "[]"))) { error in
+			XCTAssertEqual(error as? ClaudeManifestDecodingError, .emptyArray(field: "limitations"))
+		}
+
+		let limited = try decode(manifest("limited", limitations: "[\"no resume\"]"))
+		XCTAssertEqual(limited.families.map(\.classification), [.limited, .limited])
+		XCTAssertEqual(limited.families.map(\.limitations), [["no resume"], ["no resume"]])
+		for classification in ["supported", "external-only"] {
+			let decoded = try decode(manifest(classification, limitations: "[]"))
+			XCTAssertEqual(decoded.families.map(\.limitations), [[], []], classification)
+		}
+	}
+
 	func testRejectsEmptyInterruptEvidence() {
 		let bad = Self.validManifestJSON.replacingOccurrences(
 			of: "\"evidence\": \"canary:inflight-interrupt-2026-07-21/v2.1.215\"",
