@@ -127,6 +127,108 @@ print(ClaudeCredentialRedactor.redact(["apiKey": "sk-live", "input_tokens": 12])
 // ["apiKey": "<redacted>", "input_tokens": 12]
 ```
 
+### Deciding whether to admit a runtime
+
+Admission answers one question before the first turn: may this host run this CLI
+embedded? It compares two values with a manifest that the host supplies:
+
+- the SHA-256 digest of the executable, from `ClaudeRuntimeIdentity`;
+- the launch-profile key, from `ClaudeLaunchProfileKeyInput`, which describes how the
+  host is about to launch it (permission mode, authentication, resume, MCP and so on).
+
+Both must equal one certified identity. The CLI version is not an input, so the same
+version, or even the same binary, launched with an uncertified profile is not certified.
+
+Evaluate twice. `evaluatePrelaunch` runs before the process starts and is provisional.
+`evaluatePostInitialize` runs after the CLI answers `initialize` and before the first user
+message, and is final. Each returns an `assessment`, which classifies the runtime and is
+the same at every stage, and a `decision`, which is what the host acts on.
+
+| Stage | Certified runtime | Uncertified launch profile or binary |
+| --- | --- | --- |
+| `observeOnly` | `admitUnrestricted` | `admitUnrestricted` |
+| `enforceKnownBad` | `admitUnrestricted` | `reject(.behaviorUnavailable)` |
+| `enforceLimited` | `admitFull` or `admitLimited` | `reject(.behaviorUnavailable)` |
+| `enforceAll` | as above, and failed validation rejects | `reject(.behaviorUnavailable)` |
+
+"Certified" here means bound to a supported or limited family with certified interrupt
+support. Every enforcing stage also rejects known-bad, external-only, ambiguous and
+unidentifiable runtimes, and a final decision requested without a validation outcome.
+
+The host carries out the decision:
+
+| Decision | Before launch | After `initialize` |
+| --- | --- | --- |
+| `admitUnrestricted` | Start the process as requested. | Send the first message. |
+| `admitFull` | Start it with only the offered capabilities. | Offer only those capabilities. |
+| `admitLimited` | As `admitFull`, and show the limitations. | As `admitFull`, and show the limitations. |
+| `reject` | Do not start the process. | Send no message and shut down the child. |
+
+This example launches one synthetic binary with two profiles. It never runs a CLI.
+
+```swift
+import ClaudeRuntimeKit
+
+// Synthetic values. A real host hashes the executable and decodes its manifest with
+// `ClaudeCompatibilityManifest.decode(from:)`.
+let binary = ClaudeSHA256(String(repeating: "b", count: 64))!
+let runtime = ClaudeRuntimeIdentity(
+    resolvedPath: "/example/claude", realPath: "/example/claude", sha256: binary,
+    sizeBytes: 1, signingClass: .appleDeveloperID, pathClass: .userLocal)!
+
+func profileKey(resume: Bool) -> ClaudeLaunchProfileKey {
+    ClaudeLaunchProfileKey(input: ClaudeLaunchProfileKeyInput(
+        commandNameClass: .explicitPath, resumeRequested: resume,
+        modelRoute: .defaultRoute, effortClass: .defaultEffort,
+        permissionModeClass: .requireApproval, backendClass: .standardClaude,
+        authenticationModeClass: .anthropicAPIKey, workingDirectoryClass: .workspaceRoot,
+        mcpConfigPresent: false, mcpStrictMode: false,
+        disallowedToolsDigest: ClaudeDisallowedToolsDigest(toolNames: [])))
+}
+
+// The manifest certifies the binary for fresh sessions only.
+let version = ClaudeCliVersion(major: 2, minor: 1, patch: 216)!
+let uncertified = ClaudeCapabilityEvidence(state: .uncertified, evidence: "")
+let family = ClaudeManifestFamily(
+    behaviorKey: ClaudeBehaviorKey(digest: ClaudeSHA256(String(repeating: "a", count: 64))!),
+    cliVersionRange: ClaudeCliVersionRange(min: version, max: version),
+    certifiedIdentities: [ClaudeCertifiedIdentity(
+        sha256: binary, launchProfileKey: profileKey(resume: false),
+        signingClass: .appleDeveloperID)],
+    classification: .supported,
+    capabilities: ClaudeFamilyCapabilities(
+        models: [], effortLevels: [], structuredOutput: uncertified, resume: uncertified,
+        interrupt: ClaudeInterruptCapability(
+            state: .certified, method: .inFlightCanary,
+            abortSignals: [.assistantAborted, .resultTerminalReasonAbortedStreaming],
+            evidence: "example"),
+        permissionModeRoundTrip: true),
+    limitations: [], evidence: ["example"])
+let coordinator = ClaudeAdmissionCoordinator(manifest: ClaudeCompatibilityManifest(
+    schemaVersion: 1, manifestVersion: "2026-01-01.1", families: [family], knownBadRules: []))
+
+func report(resume: Bool, stage: ClaudeAdmissionEnforcementStage) -> String {
+    let result = coordinator.evaluatePrelaunch(
+        .resolved(identity: runtime, launchProfileKey: profileKey(resume: resume)), stage: stage)
+    let finding = result.assessment.classification.durableCacheToken
+    switch result.decision {
+    case .admitUnrestricted: return "\(finding): start as requested"
+    case .admitFull(let offered): return "\(finding): start, resume offered: \(offered.resume)"
+    case .admitLimited(_, _, let limitations): return "\(finding): start, show \(limitations)"
+    case .reject(.behaviorUnavailable): return "\(finding): do not start, not certified"
+    case .reject(let reason): return "\(finding): do not start, \(reason)"
+    }
+}
+
+print(report(resume: false, stage: .observeOnly)) // exactCertified: start as requested
+print(report(resume: true, stage: .observeOnly))  // noExactMatch: start as requested
+print(report(resume: false, stage: .enforceAll))  // exactCertified: start, resume offered: false
+print(report(resume: true, stage: .enforceAll))   // noExactMatch: do not start, not certified
+```
+
+An admission before launch is not final. After `initialize`, pass the same identity and
+key with the outcome of `ClaudeBehavioralValidator.validate` to `evaluatePostInitialize`.
+
 ## Requirements
 
 - Swift tools 6.0, Swift 6 language mode with strict concurrency checking. Nearly every
